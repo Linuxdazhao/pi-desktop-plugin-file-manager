@@ -63,6 +63,31 @@ export function readOpenRequest(payload: unknown): HostOpenRequest | null {
 }
 
 /**
+ * 「源代码管理 → 历史」的位置。它不是文件路径：宿主的会话上下文卡片（插件主进程
+ * 经 `pi.ui.revealView` 发出）用它打开历史页，`commit` 可选中一条提交，`request`
+ * 只让重复点击成为一次新的投递。
+ */
+export const GIT_HISTORY_LOCATION = "pi-file-manager:git/history";
+
+export type GitHistoryRequest = { commit: string | null };
+
+const COMMIT_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** 历史页位置 → 请求；其余一切（包括所有文件路径）返回 null。 */
+export function readGitHistoryRequest(location: string): GitHistoryRequest | null {
+  const query = location.indexOf("?");
+  const base = query < 0 ? location : location.slice(0, query);
+  if (base !== GIT_HISTORY_LOCATION) return null;
+  let commit: string | null = null;
+  try {
+    commit = new URLSearchParams(query < 0 ? "" : location.slice(query + 1)).get("commit");
+  } catch {
+    commit = null;
+  }
+  return { commit: commit && COMMIT_OID.test(commit) ? commit : null };
+}
+
+/**
  * 订阅两条投递路径，把去重后的请求交给 onRequest。返回取消函数。
  */
 export function watchHostOpenRequests(

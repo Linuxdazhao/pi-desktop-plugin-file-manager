@@ -3929,6 +3929,81 @@ async function onPanelInvoke(channel, payload) {
   }
 }
 
+// ── 会话上下文卡片：提交历史（ui.contextCards） ──────────────────────────────
+//
+// 宿主右上角的会话上下文卡片只渲染数据行：这里交出当前分支最近的提交，点「全部」
+// 或某一行时，用 pi.ui.revealView 把文件管理器打开到「源代码管理 → 历史」。
+// 读与历史页同一条 fm.git.history 路径，因此根内包含、仓库形态与分支检查完全一致；
+// 不是本地普通仓库、分离 HEAD 或读失败时整组不出现（返回 []），不额外报错。
+
+const HISTORY_CARD = "history";
+const HISTORY_CARD_ROWS = 10;
+/** 视图位置：源代码管理的历史页。不是文件路径，见 views-src/src/lib/hostOpen.ts。 */
+const GIT_HISTORY_LOCATION = "pi-file-manager:git/history";
+const CARD_TITLE_BYTES = 256;
+const CARD_DETAIL_BYTES = 1024;
+let historyReveals = 0;
+
+/** 卡片文本：单行、去控制字符、按 UTF-8 字节截断（宿主会拒绝越界的整组）。 */
+function cardText(value, maxBytes) {
+  const chars = Array.from(String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim());
+  let bytes = 0;
+  let end = 0;
+  for (; end < chars.length; end++) {
+    bytes += Buffer.byteLength(chars[end]);
+    if (bytes > maxBytes) break;
+  }
+  return chars.slice(0, end).join("");
+}
+
+function cardDate(value, locale) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  try {
+    return date.toLocaleDateString(locale || "en", { dateStyle: "medium" });
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+async function onContextCardItems(input) {
+  if (input?.id !== HISTORY_CARD) return [];
+  const ws = await pi.workspace.get();
+  // 卡片属于一个会话：工作区已经跟着另一个会话走了，就不拿它的历史冒充。
+  if (!ws?.path || isRemoteWorkspace(ws) || (ws.sessionId && ws.sessionId !== input.sessionId)) return [];
+  const root = selectedRootOf(ws);
+  if (!root?.path) return [];
+  let history;
+  try {
+    history = await CHANNELS["fm.git.history"]({ workspacePath: ws.path, projectId: ws.projectId, rootPath: root.path });
+  } catch (error) {
+    // 插件自己的 Git 状态（非仓库、链接工作树、分离 HEAD、超限）只是「没有这一组」。
+    if (typeof error?.code === "string" && error.code.startsWith("GIT_")) return [];
+    if (error?.code === "WORKSPACE_CHANGED") return [];
+    throw error;
+  }
+  return history.commits.slice(0, HISTORY_CARD_ROWS).map((commit) => ({
+    id: commit.oid,
+    title: cardText(commit.subject, CARD_TITLE_BYTES) || commit.oid.slice(0, 7),
+    detail: cardText([commit.oid.slice(0, 7), commit.author, cardDate(commit.date, input.locale)].filter(Boolean).join(" · "), CARD_DETAIL_BYTES),
+    onSelect: "openCommit",
+  }));
+}
+
+/** 历史页的位置；每次请求都带新的 request，重复点击也会再次投递。 */
+function historyLocation(commit) {
+  const query = new URLSearchParams({ request: `${Date.now().toString(36)}.${++historyReveals}` });
+  if (commit) query.set("commit", commit);
+  return `${GIT_HISTORY_LOCATION}?${query}`;
+}
+
+async function onContextCardAction(input) {
+  if (input?.id !== HISTORY_CARD) return;
+  const commit = input.action === "openCommit" && typeof input.itemId === "string" && gitOid(input.itemId) ? input.itemId : null;
+  if (input.action !== "openHistory" && !commit) return;
+  await pi.ui.revealView({ viewId: "manager", sessionId: input.sessionId, location: historyLocation(commit) });
+}
+
 // ── 生命周期 ────────────────────────────────────────────────────────────────
 
 async function onLoad() {
@@ -3961,6 +4036,8 @@ module.exports = {
   onLoad,
   onUnload,
   onPanelInvoke,
+  onContextCardItems,
+  onContextCardAction,
   // 纯解析函数：verify-git.mjs 直接拿它们单测（porcelain / numstat / unified
   // diff 的形态很容易在 git 升级时悄悄变一次，解析必须能被断言）。
   internals: {

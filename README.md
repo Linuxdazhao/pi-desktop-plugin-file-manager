@@ -117,6 +117,20 @@ The view can still reference a visible file while tree moves are unavailable,
 for example under `node_modules` or while saving an editor tab.
 See [PI-Desktop #2579](https://github.com/vastsa/PI-Desktop/issues/2579).
 
+## Session context card
+
+On PI-Desktop hosts with session context cards (`ui.contextCards`, 0.24.0-beta.7
+or later), the card lists the latest commits of the selected session's branch.
+The rows come from the same `fm.git.history` read as the History page, so the
+same root, repository-layout and branch checks apply: a folder without Git, a
+linked worktree, a detached HEAD or a failed read leaves the group out.
+
+**All** opens Source Control → History in this view; a row also opens its commit.
+The main process asks the Host with `pi.ui.revealView` and the location
+`pi-file-manager:git/history?request=<nonce>[&commit=<oid>]`. The view treats only
+that exact prefix as a navigation request; every other location is still a
+file path. Hosts without context cards ignore the contribution.
+
 ## 安装
 
 在 PI-Desktop 的 Plugins 页面：
