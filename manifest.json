@@ -30,9 +30,17 @@
         "entry": "views/index.html",
         "order": 40
       }
+    ],
+    "contextCards": [
+      {
+        "id": "history",
+        "title": { "en": "Commit history", "zh-CN": "提交历史" },
+        "previewCount": 3,
+        "onAction": "openHistory"
+      }
     ]
   },
-  "permissions": ["ui.view", "fs.read"],
+  "permissions": ["ui.view", "ui.contextCards", "fs.read"],
   "fs": {
     "read": {
       "root": "workspace",

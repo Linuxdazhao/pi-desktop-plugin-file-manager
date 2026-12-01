@@ -15,6 +15,8 @@
 
 ## Unreleased
 
+- Show the branch's recent commits in PI-Desktop's session context card. All
+  opens Source Control → History, and a commit row opens that commit.
 - Drag a regular local file from the tree into a supporting Host's Composer
   to add a draft reference. Dragging within the tree still moves the entry.
 - Streamline context menus, label the toolbar and add recursive expand/collapse.

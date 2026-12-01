@@ -35,6 +35,14 @@ It checks all seven remote actions and their confirmation/lease payloads at
 the bridge; remote transport is never started. `PDF_EVIDENCE_DIR` retains
 `workbench-*.png` at normal and narrow widths in the dark and light palettes.
 
+## Session context history
+
+After building `views/`, run `npm run verify:history-location` from
+`tests/electron`. The isolated Electron harness checks that a host location
+opens Source Control → History, optionally selects a commit, and can reopen
+History on successive requests. Plain file locations must still open documents.
+The same Electron and Playwright overrides as the PDF checks below apply.
+
 ## Markdown images
 
 `pnpm verify:markdown` runs the production `file://` view and `main.js` through

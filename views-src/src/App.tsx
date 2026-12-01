@@ -15,7 +15,7 @@ import { openInBuiltInBrowser, openWithDefaultApp, openWithEditor, revealInFileM
 import { editorsFor } from "./lib/editors";
 import { buildFileContextMenuEntries, withBuiltInBrowserEntry } from "./lib/file-context-menu";
 import { copyText } from "./lib/clipboard";
-import { isExternalPath, watchHostOpenRequests, type HostOpenRequest } from "./lib/hostOpen";
+import { isExternalPath, readGitHistoryRequest, watchHostOpenRequests, type HostOpenRequest } from "./lib/hostOpen";
 import { Tree, type DirState } from "./components/Tree";
 import { Skeleton } from './components/Skeleton';
 import { FileIcon } from "./lib/fileIcons";
@@ -761,8 +761,6 @@ export default function App() {
     [activateRoot, loadDirectory, openEntry, persistPrefs, roots, withGuard],
   );
 
-  hostOpenRef.current = applyHostOpen;
-
   const save = useCallback(
     async (override?: { mtimeMs: number; size: number }, path = documents.active?.file.path): Promise<boolean> => {
       const tab = path ? documents.get(path) : undefined;
@@ -1175,6 +1173,19 @@ export default function App() {
     if (next === "git" && (collapsed || view !== "git")) refreshGit();
     setView(next);
   }, [persistPrefs, refreshGit, view]);
+
+  // 宿主请求在这里分流：历史页位置打开「源代码管理 → 历史」（可选中一条提交），
+  // 其余都是文件路径。历史页不碰编辑器缓冲，所以不需要未保存改动的守卫。
+  hostOpenRef.current = (request: HostOpenRequest) => {
+    const history = readGitHistoryRequest(request.path);
+    if (!history) {
+      applyHostOpen(request);
+      return;
+    }
+    showView("git");
+    setGitSegment("history");
+    if (history.commit) openReview({ kind: "commit", commit: { oid: history.commit, subject: "", author: "", date: "" } });
+  };
 
   const onWorkbenchKey = (event: React.KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.repeat || event.nativeEvent.isComposing || guard || prompt || conflict || confirmDelete) return;
