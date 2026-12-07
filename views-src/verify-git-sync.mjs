@@ -7,7 +7,8 @@ import path from "node:path";
 import backend from "../git-sync.js";
 import main from "../main.js";
 
-const temp = await fs.mkdtemp(path.join(process.env.PI_SCRATCH_DIR || os.tmpdir(), "fm-sync-"));
+const scratch = await fs.realpath(process.env.PI_SCRATCH_DIR || os.tmpdir());
+const temp = await fs.mkdtemp(path.join(scratch, "fm-sync-"));
 try {
   const root = path.join(temp, "project"); await fs.mkdir(root);
   const payload = { workspacePath: root, projectId: "fixture", rootPath: root };
