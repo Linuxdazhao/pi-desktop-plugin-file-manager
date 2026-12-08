@@ -4,7 +4,7 @@ import type { Base } from "../lib/appearance";
 import type { T } from "../i18n";
 import { baseNameOf, formatSize, formatTime } from "../lib/format";
 import { MarkdownPreview } from "../lib/markdown";
-import { csvDelimiterOf, type ViewerView } from "../lib/viewers";
+import { csvDelimiterOf, isWorkbook, type ViewerView } from "../lib/viewers";
 import { contentKind } from "../lib/pane";
 import { isDocumentLoaded, type OpenFile } from "../lib/openFile";
 import { invoke } from "../lib/bridge";
@@ -288,7 +288,10 @@ export function EditorPane({
           {t("saveForLineReference")}
         </p>
       ) : null}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden"
+        data-delimited-table={content === "table" && file && !isWorkbook(file.path) ? "" : undefined}
+      >
         <div
           ref={hostRef}
           className="h-full"

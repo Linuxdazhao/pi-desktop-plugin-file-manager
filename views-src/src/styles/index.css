@@ -903,6 +903,14 @@ input:focus-visible {
   color: var(--secondary);
 }
 
+[data-delimited-table] .dt-table :is(th, td):not(.dt-index) {
+  max-width: none;
+}
+
+[data-delimited-table] .dt-table .dt-index {
+  width: 1px;
+}
+
 /* 数字列右对齐：小数点对得齐，量级才一眼看得出来 */
 .dt-table td[data-numeric="true"] {
   text-align: right;
