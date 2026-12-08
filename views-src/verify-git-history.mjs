@@ -30,7 +30,7 @@ try {
   mkdirSync(nested);
   mkdirSync(join(repo, "under-link"));
   const put = (rel, text) => writeFileSync(join(repo, rel), text);
-  put(literal, "one\n"); put(".env.test", "synthetic private marker\n"); put("sub/hidden.txt", "nested marker\n");
+  put(literal, "one\n"); put(".netrc", "synthetic private marker\n"); put("sub/hidden.txt", "nested marker\n");
   put("under-link/old.txt", "old linked marker\n");
   put("flip", "old public bytes\n");
   put("huge", "x".repeat(100 * 1024)); put("binary", Buffer.from([0, 1, 2])); put("many-lines", "a\n".repeat(2500));
@@ -45,7 +45,7 @@ try {
   let r = await detail(first, literal);
   assert.equal(r.parent, null); assert.equal(r.commit.subject, "Initial subject"); assert.equal(r.commit.author, "History Tester");
   assert.equal(r.selectedPath, literal); assert.match(r.patch.text, /\+one/); assert.ok(r.omitted);
-  for (const forbidden of [".env.test", "sub/hidden.txt", "under-link/old.txt", "historical-link", "synthetic private marker"]) {
+  for (const forbidden of [".netrc", "sub/hidden.txt", "under-link/old.txt", "historical-link", "synthetic private marker"]) {
     assert.ok(!JSON.stringify(r).includes(forbidden), forbidden);
     assert.equal((await call("commitDetail", { oid: first, path: forbidden })).code, "GIT_PATH");
   }
@@ -54,7 +54,7 @@ try {
   const lines = (await detail(first, "many-lines")).patch;
   assert.ok(lines.truncated && lines.text.split("\n").length <= 1500);
   put(literal, "two\n"); git("add", "-u", "--", literal);
-  rmSync(join(repo, "flip")); mkdirSync(join(repo, "flip")); put("flip/.env", "hidden descendant marker\n");
+  rmSync(join(repo, "flip")); mkdirSync(join(repo, "flip")); put("flip/.netrc", "hidden descendant marker\n");
   git("add", "-A", "--", "flip"); git("commit", "-qm", "Second subject");
   rmSync(join(repo, "flip"), { recursive: true }); // deleted directory: worktree alone cannot guard against path expansion
   const second = git("rev-parse", "HEAD");
@@ -65,8 +65,8 @@ try {
   assert.equal(r.parent, first); assert.equal(r.selectedPath, literal); assert.equal(r.patch.kind, "text");
   assert.match(r.patch.text, /-one\n\+two/);
   r = await detail(second, "flip");
-  assert.match(r.patch.text, /-old public bytes/); assert.doesNotMatch(JSON.stringify(r), /hidden descendant|flip\/\.env/);
-  assert.equal((await call("commitDetail", { oid: second, path: "flip/.env" })).code, "GIT_PATH");
+  assert.match(r.patch.text, /-old public bytes/); assert.doesNotMatch(JSON.stringify(r), /hidden descendant|flip\/\.netrc/);
+  assert.equal((await call("commitDetail", { oid: second, path: "flip/.netrc" })).code, "GIT_PATH");
   const tree = git("rev-parse", "HEAD^{tree}");
   const other = git("commit-tree", tree, "-p", first, "-m", "Side history"); git("branch", "side", other);
   for (const oid of [other, blob, tree, "HEAD", "-p", "a".repeat(40)]) assert.equal((await call("commitDetail", { oid })).code, "GIT_COMMIT");

@@ -133,6 +133,7 @@ mkdirSync(project, { recursive: true });
 mkdirSync(dataDir, { recursive: true });
 writeFileSync(join(project, "a.ts"), "one\n");
 writeFileSync(join(project, ".env"), "SECRET=1\n");
+writeFileSync(join(project, ".netrc"), "machine example.invalid\n");
 
 const settings = { fmPrefs: {} };
 const workspace = { path: project, name: "project" };
@@ -235,7 +236,7 @@ if (first) {
   const escape = await onPanelInvoke("fm.openWith", { path: "../outside.txt", id: first.id });
   check("越出根的相对路径被拒", escape.ok === false, JSON.stringify(escape));
 
-  const denied = await onPanelInvoke("fm.openWith", { path: ".env", id: first.id });
+  const denied = await onPanelInvoke("fm.openWith", { path: ".netrc", id: first.id });
   check("凭据黑名单照旧生效", denied.ok === false && denied.code === "DENIED_PATH", JSON.stringify(denied));
 
   const external = await onPanelInvoke("fm.openWith", {

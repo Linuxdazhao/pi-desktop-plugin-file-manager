@@ -23,7 +23,7 @@ try {
   const run = await backend.runner(root), git = (...args) => run(["-C", root, ...args]);
   await git("config", "user.name", "Fixture"); await git("config", "user.email", "fixture@example.invalid");
   const net = []; let context = "fixture", afterFetch, missing = false;
-  const hooks = backend.createGitSync({ gitContext: async () => ({ root, nested: [], key: context }), gitBusy: new Set(), invalidateGitSnapshots() {}, audit() {}, isDenied: f => f.split("/").includes(".env"), makeRunner: async () => {
+  const hooks = backend.createGitSync({ gitContext: async () => ({ root, nested: [], key: context }), gitBusy: new Set(), invalidateGitSnapshots() {}, audit() {}, isDenied: f => f.split("/").includes(".netrc"), makeRunner: async () => {
     if (missing) throw Object.assign(new Error("missing"), { code: "GIT_UNAVAILABLE" });
     return async (args, opts) => {
       if (args.includes("fetch") || args.includes("push")) {
@@ -80,7 +80,7 @@ try {
     await denied(action("push"), "GIT_CONFIG"); assert.equal(net.length, n);
     await git("config", "--file", path.join(root, ".git/config"), "--unset", key);
   }
-  await commit(".env", "dummy fixture"); await git("rm", "--", ".env"); await git("commit", "-m", "remove fixture");
+  await commit(".netrc", "dummy fixture"); await git("rm", "--", ".netrc"); await git("commit", "-m", "remove fixture");
   const n = net.length; await denied(action("push"), "GIT_PROTECTED"); assert.equal(net.length, n);
   const below = path.join(root, "below"); await fs.mkdir(below); globalThis.pi.workspace.get = async () => ({ path: below, projectId: "fixture" });
   assert.equal((await rpc("syncAction", { workspacePath: below, rootPath: below, action: "init" })).code, "GIT_LAYOUT");

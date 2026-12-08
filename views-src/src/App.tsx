@@ -16,6 +16,8 @@ import { editorsFor } from "./lib/editors";
 import { buildFileContextMenuEntries, withBuiltInBrowserEntry } from "./lib/file-context-menu";
 import { copyText } from "./lib/clipboard";
 import { isExternalPath, readGitHistoryRequest, watchHostOpenRequests, type HostOpenRequest } from "./lib/hostOpen";
+import { openExternalLink } from "./lib/externalLink";
+import { isSafeLink } from "./lib/linkSafety";
 import { Tree, type DirState } from "./components/Tree";
 import { Skeleton } from './components/Skeleton';
 import { FileIcon } from "./lib/fileIcons";
@@ -1006,14 +1008,21 @@ export default function App() {
     setMenu({ x: event.clientX, y: event.clientY, entry });
   };
 
-  /** 链接不导航：视图一旦离开插件页面就回不来了，而本插件也没申报
-   *  shell.openExternal。所以点击的语义是把地址告诉用户。 */
-  const onLink = useCallback(
-    (url: string) => {
+  /**
+   * 链接：危险协议照旧只提示；http(s)/mailto 交给系统浏览器（issue #2）。
+   * 视图自己绝不导航——一旦离开插件页面就回不来。宿主拒绝、权限未授予或旧宿主
+   * 没有这条通道时，降级成把地址告诉用户的 toast。
+   */
+  const onLink = useCallback((url: string) => {
+    const hint = () => {
       void invoke("ui.showToast", { message: tRef.current("linkHint", { url }) }).catch(() => {});
-    },
-    [],
-  );
+    };
+    if (!isSafeLink(url)) {
+      hint();
+      return;
+    }
+    void openExternalLink(url).catch(hint);
+  }, []);
 
   /**
    * 默认应用、内置 Browser 与文件夹显示由宿主执行，受 manifest.fs.read 范围约束。

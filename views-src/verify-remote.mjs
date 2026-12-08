@@ -25,7 +25,7 @@ globalThis.pi = {
         { name: "src", path: "src", isDirectory: true },
       ] : [
         { name: "a.md", path: "src/a.md", isDirectory: false, size: 15, mtimeMs: 1234 },
-        { name: ".env.local", path: "src/.env.local", isDirectory: false, size: 9, mtimeMs: 1234 },
+        { name: ".netrc", path: "src/.netrc", isDirectory: false, size: 9, mtimeMs: 1234 },
       ];
     },
     readPreview: async (path, options) => {
@@ -46,7 +46,7 @@ try {
   assert.equal(hello.watch.available, false);
   const root = await plugin.onPanelInvoke("fm.list", { path: "", workspacePath: remote.path });
   assert.equal(root.ok, true, JSON.stringify(root));
-  assert.deepEqual(root.entries.map(entry => entry.name), ["src"]);
+  assert.deepEqual(root.entries.map(entry => entry.name), [".env", "src"]);
   const nested = await plugin.onPanelInvoke("fm.list", { path: "src", workspacePath: remote.path });
   // 凭据类条目与本地列目录一样连名字都不出现（Host 只跳过 .git / node_modules 这类目录）。
   assert.deepEqual(nested.entries.map(entry => entry.name), ["a.md"]);
@@ -56,7 +56,7 @@ try {
   assert.equal(image.kind, "image"); assert.equal(image.dataUri, "data:image/png;base64,iVBORw==");
   const absolute = await plugin.onPanelInvoke("fm.read", { path: `${shadow}/a.md`, external: true, workspacePath: remote.path });
   assert.equal(absolute.text, "REMOTE CONTENT\n");
-  for (const path of ["../outside", `${shadow}-other/file`, "C:\\local.txt", ".env", "dir/../../outside"]) {
+  for (const path of ["../outside", `${shadow}-other/file`, "C:\\local.txt", ".netrc", "dir/../../outside"]) {
     assert.equal((await plugin.onPanelInvoke("fm.read", { path })).ok, false, path);
   }
   for (const channel of ["fm.write", "fm.create", "fm.rename", "fm.move", "fm.delete", "fm.sqlite.open", "fm.openWith", "fm.search", "fm.watch"]) {
