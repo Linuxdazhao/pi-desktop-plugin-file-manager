@@ -46,7 +46,11 @@ check(".git/ 里的一切不报", internals.isWatchIgnored(".git/index") === tru
 check("node_modules/ 不报", internals.isWatchIgnored("node_modules/x/y.js") === true && internals.isWatchIgnored("a/node_modules/x.js") === true);
 check(
   "凭据类路径不报（监听不是绕过黑名单的后门）",
-  internals.isWatchIgnored(".env") === true && internals.isWatchIgnored("config/.env.local") === true && internals.isWatchIgnored("keys/id_rsa") === true,
+  internals.isWatchIgnored(".netrc") === true && internals.isWatchIgnored("keys/id_rsa") === true && internals.isWatchIgnored("certs/server.pem") === true,
+);
+check(
+  "`.env` 自 0.14.0 起是普通文件，改动照报",
+  internals.isWatchIgnored(".env") === false && internals.isWatchIgnored("config/.env.local") === false,
 );
 check("原子写的临时文件不报", internals.isWatchIgnored(".README.md.m1730abcd.ef12.tmp") === true);
 check("同名的真实文件还是要报", internals.isWatchIgnored("notes.tmp") === false && internals.isWatchIgnored("a.tmp.md") === false);

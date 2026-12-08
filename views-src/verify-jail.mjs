@@ -42,8 +42,12 @@ async function main() {
   mkdirSync(alpha, { recursive: true });
   mkdirSync(beta, { recursive: true });
   writeFileSync(join(alpha, "only-in-alpha.txt"), "alpha\n");
+  // issue #14：`.env` 不再是凭据黑名单的一部分；`.netrc` 仍然是。
+  writeFileSync(join(alpha, ".env"), "SECRET=1\n");
+  writeFileSync(join(alpha, ".netrc"), "machine example.invalid\n");
   writeFileSync(join(beta, "only-in-beta.txt"), "beta\n");
   writeFileSync(join(beta, ".env"), "SECRET=1\n");
+  writeFileSync(join(beta, ".netrc"), "machine example.invalid\n");
   writeFileSync(join(root, "outside.txt"), "outside\n");
 
   let settings = { fmPrefs: {} };
@@ -125,8 +129,28 @@ async function main() {
   console.log("\n3. 包含校验与凭据黑名单照旧");
   const escape = await onPanelInvoke("fm.read", { path: "../outside.txt" });
   check("向上一级被拒绝", escape.ok === false && escape.code === "ESCAPE", JSON.stringify(escape));
-  const denied = await onPanelInvoke("fm.read", { path: ".env" });
+  const denied = await onPanelInvoke("fm.read", { path: ".netrc" });
   check("凭据文件被拒绝", denied.ok === false && denied.code === "DENIED_PATH", JSON.stringify(denied));
+  // issue #14：.env 是普通的可编辑项目文件——列得出来、读得到、写得进。
+  const envListing = await onPanelInvoke("fm.list", { path: "" });
+  check(
+    "`.env` 出现在目录树里",
+    envListing.entries?.some((entry) => entry.name === ".env") === true,
+    JSON.stringify(envListing.entries?.map((entry) => entry.name)),
+  );
+  check(
+    "`.netrc` 不出现在目录树里",
+    !envListing.entries?.some((entry) => entry.name === ".netrc"),
+  );
+  const envRead = await onPanelInvoke("fm.read", { path: ".env" });
+  check("`.env` 读得到", envRead.ok === true && String(envRead.text ?? "").includes("SECRET"), JSON.stringify(envRead).slice(0, 160));
+  const envWrite = await onPanelInvoke("fm.write", {
+    path: ".env",
+    text: "SECRET=2\n",
+    expectedMtimeMs: envRead.mtimeMs,
+    expectedSize: envRead.size,
+  });
+  check("`.env` 写得进", envWrite.ok === true, JSON.stringify(envWrite).slice(0, 160));
 
   console.log("\n4. 已注册文件夹下的绝对路径被归一化");
   // ADR 0249 §5：落在另一个已注册根里的绝对路径可以用那个根当基点。
@@ -143,7 +167,7 @@ async function main() {
     outsideAbsolute.ok === false,
     JSON.stringify(outsideAbsolute).slice(0, 160),
   );
-  const externalDenied = await onPanelInvoke("fm.read", { path: join(beta, ".env"), external: true });
+  const externalDenied = await onPanelInvoke("fm.read", { path: join(beta, ".netrc"), external: true });
   check("外部路径同样过凭据黑名单", externalDenied.ok === false && externalDenied.code === "DENIED_PATH");
 
   console.log("\n5. 按项目记忆");

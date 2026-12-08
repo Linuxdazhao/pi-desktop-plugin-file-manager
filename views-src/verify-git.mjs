@@ -434,7 +434,7 @@ if (!hasGit()) {
     const escapeInside = await onPanelInvoke("fm.git.diff", { path: "src/../clean.txt" });
     check("带 .. 的路径照旧被拒绝", escapeInside.ok === false && escapeInside.code === "ESCAPE", JSON.stringify(escapeInside));
 
-    const deniedDiff = await onPanelInvoke("fm.git.diff", { path: ".env" });
+    const deniedDiff = await onPanelInvoke("fm.git.diff", { path: ".netrc" });
     check("凭据文件仍然进不来", deniedDiff.ok === false && deniedDiff.code === "DENIED_PATH");
     const escapeDiff = await onPanelInvoke("fm.git.diff", { path: "../outside.txt" });
     check("越界路径被拒绝", escapeDiff.ok === false && escapeDiff.code === "ESCAPE", JSON.stringify(escapeDiff));
@@ -470,13 +470,13 @@ if (!hasGit()) {
     const literal = "-only[1].txt";
     writeFileSync(join(repo, literal), "one\n");
     writeFileSync(join(repo, "-only1.txt"), "other\n");
-    writeFileSync(join(repo, ".env.local"), "synthetic fixture\n");
+    writeFileSync(join(repo, ".netrc"), "synthetic fixture\n");
     git(repo, ["branch", "topic/workbench"]);
     let s = await changes();
     success("changes list", s);
     check("local branch names include current and other refs", s.branches?.includes(s.branch) && s.branches.includes("topic/workbench") && s.branchesTruncated === false);
-    check("deleted and untracked files are selectable, credential names are hidden", s.hidden && s.entries.some(e => e.path === "gone.txt" && e.worktree === "D") && s.entries.some(e => e.path === literal && e.index === "?") && !JSON.stringify(s).includes(".env.local"));
-    for (const path of [".", "..", "src", "*", ":(glob)**", ".env.local", "src/../clean.txt"]) check(`denied stage: ${path}`, !(await action("stage", s, { path })).ok);
+    check("deleted and untracked files are selectable, credential names are hidden", s.hidden && s.entries.some(e => e.path === "gone.txt" && e.worktree === "D") && s.entries.some(e => e.path === literal && e.index === "?") && !JSON.stringify(s).includes(".netrc"));
+    for (const path of [".", "..", "src", "*", ":(glob)**", ".netrc", "src/../clean.txt"]) check(`denied stage: ${path}`, !(await action("stage", s, { path })).ok);
     writeFileSync(join(repo, literal), "reviewed content changed\n");
     check("stale disk snapshot cannot stage changed bytes", (await action("stage", s, { path: literal })).code === "GIT_STALE");
     s = await changes();
@@ -498,11 +498,11 @@ if (!hasGit()) {
     success("stage new file for commit", await action("stage", await changes(), { path: literal }));
     s = await changes();
     const head = git(repo, ["rev-parse", "HEAD"]);
-    git(repo, ["add", "--", ".env.local"]);
+    git(repo, ["add", "--", ".netrc"]);
     check("stale reviewed index rejected", (await action("commit", s, { message: "stale" })).code === "GIT_STALE");
     s = await changes();
     check("protected staged entry blocks entire commit", s.blocked && (await action("commit", s, { message: "blocked" })).code === "GIT_INDEX_BLOCKED" && git(repo, ["rev-parse", "HEAD"]) === head);
-    git(repo, ["reset", "-q", "HEAD", "--", ".env.local"]);
+    git(repo, ["reset", "-q", "HEAD", "--", ".netrc"]);
     s = await changes();
     check("empty commit message rejected", (await action("commit", s, { message: " \n " })).code === "GIT_MESSAGE");
     workspace.sessionId = "another-session";
@@ -525,7 +525,7 @@ if (!hasGit()) {
     delete workspace.roots;
     symlinkSync(root, join(repo, "linked-out"), process.platform === "win32" ? "junction" : "dir");
     s = await changes();
-    check("junctions and their descendants cannot be staged or diffed", !(await action("stage", s, {path:"linked-out"})).ok && !(await action("panelDiff", s, {path:"linked-out/repo/.env.local"})).ok);
+    check("junctions and their descendants cannot be staged or diffed", !(await action("stage", s, {path:"linked-out"})).ok && !(await action("panelDiff", s, {path:"linked-out/repo/.netrc"})).ok);
     rmSync(join(repo, "linked-out"));
     // Stage a symlink directly in the index; safe even on Windows without symlink privileges.
     const blob = git(repo, ["rev-parse", `HEAD:${literal}`]).trim();

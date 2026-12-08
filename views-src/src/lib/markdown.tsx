@@ -147,7 +147,8 @@ function renderLink(
       key,
       className: safe ? "md-link" : "md-link md-link-unsafe",
       href: undefined,
-      title: safe ? `${href}（点击复制/提示，不跳转）` : `${href}（不支持的链接协议）`,
+      // 通过白名单的链接点一下就交给系统浏览器；不安全协议只把地址摆出来。
+      title: safe ? href : `${href} (unsupported link protocol)`,
       role: "link",
       tabIndex: 0,
       onClick: (event: React.MouseEvent) => {
@@ -213,8 +214,13 @@ type Block =
 
 type ListItem = { text: string; task: boolean | null; children: Block[] };
 
-const HEADING = /^(#{1,6})\s+(.*)$/;
-const FENCE = /^(```+|~~~+)\s*([^`\s]*)\s*$/;
+/**
+ * 块级规则的缩进口径按 CommonMark：ATX 标题与围栏代码块的标记前都允许 0–3 个
+ * 空格（4 个及以上是缩进代码块语义，这里不接）。围栏的 info 串允许带空格
+ * （```js title、```ts twoslash 在真实文档里很常见），标记本身取第一段。
+ */
+const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})\s*(.*?)\s*$/;
 const HR = /^(?: {0,3})([-*_])(?:\s*\1){2,}\s*$/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
 const BULLET = /^(\s*)([-*+])\s+(.*)$/;
@@ -226,6 +232,15 @@ const TABLE_DIVIDER = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 function splitTableRow(line: string): string[] {
   const inner = line.trim().replace(/^\|/, "").replace(/\|$/, "");
   return inner.split("|").map((cell) => cell.trim());
+}
+/**
+ * 这一行是不是收尾围栏：同种标记、不短于开头（CommonMark 的 ≥ 规则）、后面只有
+ * 空白。不看前导缩进——列表里的围栏本来就带缩进（列表项会先剥掉基缩进），
+ * 而「代码里恰好有一行 ```js」这种内容不该提前把块收掉。
+ */
+function isClosingFence(line: string, char: string, length: number): boolean {
+  const match = /^\s*(`{3,}|~{3,})\s*$/.exec(line);
+  return Boolean(match) && match![1][0] === char && match![1].length >= length;
 }
 
 function parseBlocks(lines: string[]): Block[] {
@@ -242,11 +257,13 @@ function parseBlocks(lines: string[]): Block[] {
 
     const fence = FENCE.exec(line);
     if (fence) {
-      const marker = fence[1][0].repeat(3);
-      const language = fence[2];
+      const fenceChar = fence[1][0];
+      const fenceLength = fence[1].length;
+      // info 串只取第一段当语言：`js title` / `ts twoslash` 的语言是 js / ts。
+      const language = (fence[2].split(/\s+/)[0] ?? "").trim();
       const body: string[] = [];
       index += 1;
-      while (index < lines.length && !lines[index].trimStart().startsWith(marker)) {
+      while (index < lines.length && !isClosingFence(lines[index], fenceChar, fenceLength)) {
         body.push(lines[index]);
         index += 1;
       }

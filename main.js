@@ -16,7 +16,8 @@
  *
  * 因此本插件自己承担全部安全责任：
  *   ① 路径包含：规范化 + realpath 双重校验，拒绝 .. 与符号链接 / junction 逃逸
- *   ② 敏感路径黑名单：.env* / .ssh / *.pem / .git/** 等读写全拒
+ *   ② 敏感路径黑名单：.ssh / .aws / .gnupg / .git/** / *.pem / id_rsa* 等读写全拒；
+ *      `.env` 与 `.env.*` 自 0.14.0 起不再屏蔽（它们是项目自己的配置，见下）
  *   ③ 原子写：临时文件 → fsync → chmod → rename，中断不留半写文件
  *   ④ 冲突检测：mtimeMs + size 作为乐观锁，外部改动过的文件不静默覆盖
  *   ⑤ 写入审计：追加到插件数据目录 write-audit.jsonl（宿主审计不到这条路径）
@@ -116,7 +117,12 @@ const MEDIA_MIME = new Map([
 ]);
 
 // ── 敏感路径黑名单（读与写都拒绝） ──────────────────────────────────────────
-
+//
+// 0.14.0 起 `.env` 与 `.env.*` 不再屏蔽（issue #14）：它们是项目自己的配置，跟
+// 编辑器里其它被 .gitignore 忽略的文件一样应该能看能改。真正装着凭据的东西照旧
+// 全拒——私钥材料（id_rsa* / *.pem / *.key / *.p12 / *.pfx / *.keystore / *.jks）、
+// 凭据目录（.ssh / .aws / .gnupg / .gpg）、凭据文件（.npmrc / .netrc / _netrc /
+// .git-credentials）与 .git 内部。
 const DENY_SEGMENTS = new Set([
   ".git",
   ".ssh",
@@ -128,8 +134,7 @@ const DENY_SEGMENTS = new Set([
   ".netrc",
   "_netrc",
 ]);
-const DENY_EXACT_NAMES = new Set([".env"]);
-const DENY_NAME_PREFIXES = [".env.", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
+const DENY_NAME_PREFIXES = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
 const DENY_EXTENSIONS = new Set([".pem", ".key", ".p12", ".pfx", ".keystore", ".jks"]);
 
 /** 写入额外拒绝：依赖目录体量巨大且几乎不可能手改。 */
@@ -211,7 +216,6 @@ function isDenied(relPath, mode) {
   for (const segment of segmentsOf(relPath)) {
     const lower = segment.toLowerCase();
     if (DENY_SEGMENTS.has(lower)) return true;
-    if (DENY_EXACT_NAMES.has(lower)) return true;
     if (DENY_NAME_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true;
     if (DENY_EXTENSIONS.has(path.extname(lower))) return true;
     if (mode === "write" && WRITE_DENY_SEGMENTS.has(lower)) return true;
@@ -1548,7 +1552,7 @@ async function handleGitAction(action, payload) {
 //     与滚动位置一起丢）。所以本插件每次写盘 / 新建 / 改名 / 移动 / 删除都先记一笔
 //     （noteSelfWrite），这一笔在 SELF_WRITE_SUPPRESS_MS 内到达的事件被丢掉。
 //   ② **不盯噪声**：.git/ 与 node_modules/ 的变化量极大且与本视图无关；凭据类路径
-//     （.env* / .ssh / *.pem…）照旧不报——监听不是绕过黑名单的后门。
+//     （.ssh / *.pem / id_rsa*…）照旧不报——监听不是绕过黑名单的后门。
 //   ③ **不丢事件、也不无限增长**：去抖窗口内的事件合并成一次；增量历史有界，
 //     视图拿着很旧的游标回来时只可能拿到「最近这些」，它据此做的是保守刷新，
 //     不会因为少看到一次就出错。
@@ -3876,6 +3880,32 @@ async function handleHello() {
   };
 }
 
+/**
+ * 预览里的链接交给系统浏览器（issue #2）。
+ *
+ * 视图是沙箱页，既不能导航也不能调起系统程序；宿主给了 `pi.shell.openExternal`，
+ * 它会自己按 `shell.openExternal` 权限校验、只放行 http(s)/mailto 并写审计日志。
+ * 这里再拦一次协议是纵深防御（视图递上来的东西一律当作不可信输入），失败按
+ * rpc 的 Failure 形态回给视图，由视图降级成「把地址告诉用户」的提示。
+ */
+const SAFE_LINK = /^(?:https?:|mailto:)/i;
+
+async function handleLinkOpen(payload) {
+  const url = typeof payload?.url === "string" ? payload.url.trim() : "";
+  if (!url) throw fail("INVALID_ARGUMENT", "no url");
+  if (!SAFE_LINK.test(url)) throw fail("INVALID_ARGUMENT", "only http(s) and mailto links are opened");
+  if (typeof pi?.shell?.openExternal !== "function") {
+    throw fail("UNSUPPORTED", "this host cannot open external links");
+  }
+  try {
+    await pi.shell.openExternal(url);
+  } catch (error) {
+    // 宿主拒绝（未授权 / 协议不收）与宿主缺这条 API 都只是「打不开」，不是内部错误。
+    throw fail(typeof error?.code === "string" ? error.code : "UNSUPPORTED", String(error?.message ?? error));
+  }
+  return { ok: true };
+}
+
 // ── 通道路由 ────────────────────────────────────────────────────────────────
 
 const CHANNELS = {
@@ -3907,6 +3937,8 @@ const CHANNELS = {
   // 后者只认探测结果里的 id，视图指定不了可执行文件。
   "fm.editors": handleEditors,
   "fm.openWith": handleOpenWith,
+  // 链接：预览里的 http(s)/mailto 交给宿主开在系统浏览器（issue #2）。
+  "fm.link.open": handleLinkOpen,
 };
 
 async function onPanelInvoke(channel, payload) {
@@ -3920,7 +3952,7 @@ async function onPanelInvoke(channel, payload) {
     if (payload?.workspacePath !== undefined && payload.workspacePath !== workspace?.path) {
       throw fail("WORKSPACE_CHANGED", "The workspace changed while the file was loading");
     }
-    if (isRemoteWorkspace(workspace) && !["fm.hello", "fm.prefs.get", "fm.prefs.set"].includes(channel)) {
+    if (isRemoteWorkspace(workspace) && !["fm.hello", "fm.prefs.get", "fm.prefs.set", "fm.link.open"].includes(channel)) {
       return await invokeRemote(pi, workspace, channel, payload ?? {}, { isDenied, maxListEntries: MAX_LIST_ENTRIES });
     }
     return await handler(payload ?? {});

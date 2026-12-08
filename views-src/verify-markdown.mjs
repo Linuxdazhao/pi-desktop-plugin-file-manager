@@ -24,7 +24,8 @@ async function loadModule() {
     entry,
     `export { MarkdownPreview } from ${JSON.stringify(join(src, "markdown.tsx"))};\n` +
       `export { isSafeLink } from ${JSON.stringify(join(src, "linkSafety.ts"))};\n` +
-      `export { markdownImagePath, loadMarkdownImage } from ${JSON.stringify(join(src, "markdownImages.ts"))};\n`,
+      `export { markdownImagePath, loadMarkdownImage } from ${JSON.stringify(join(src, "markdownImages.ts"))};\n` +
+      `export { openExternalLink } from ${JSON.stringify(join(src, "externalLink.ts"))};\n`,
   );
 
   await build({
@@ -146,10 +147,12 @@ const main = async () => {
   else symlinkSync(join(fixture, "outside.png"), join(root, escapeImage));
   writeFileSync(join(root, "large.png"), "");
   truncateSync(join(root, "large.png"), 64 * 1024 * 1024);
+  const opened = [];
   globalThis.pi = {
     workspace: { get: async () => ({ path: root, name: "Synthetic images" }) },
     plugin: { getDataPath: async () => join(fixture, "data"), getSettings: async () => ({}) },
     fs: {},
+    shell: { openExternal: async (url) => { opened.push(url); } },
   };
   globalThis.window = { pluginBridge: { invoke: (channel, payload) => plugin.onPanelInvoke(channel, payload) } };
   try {
@@ -161,6 +164,25 @@ const main = async () => {
     for (const source of ["../missing.png", "../.ssh/secret.png", `../${escapeImage}`, "../large.png"]) {
       check(await mod.loadMarkdownImage(source, document.path, root) === null, `Real file reader preserves denial/fallback: ${source}`);
     }
+
+    // issue #2：预览里的链接由主进程交给宿主 shell.openExternal（协议在两侧各校验一次）。
+    const linkOk = await plugin.onPanelInvoke("fm.link.open", { url: "https://example.com/x?y=1" });
+    check(linkOk.ok === true && opened.at(-1) === "https://example.com/x?y=1", "https:// 链接交给宿主打开", JSON.stringify(linkOk));
+    check((await plugin.onPanelInvoke("fm.link.open", { url: "mailto:a@b.c" })).ok === true, "mailto 链接交给宿主打开");
+    const before = opened.length;
+    for (const url of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "  ", ""]) {
+      const refused = await plugin.onPanelInvoke("fm.link.open", { url });
+      check(refused.ok === false && refused.code === "INVALID_ARGUMENT", `危险或空的链接被拒：${JSON.stringify(url)}`, JSON.stringify(refused));
+    }
+    check(opened.length === before, "被拒绝的链接不会到达宿主");
+    const noApi = globalThis.pi.shell;
+    delete globalThis.pi.shell;
+    const unsupported = await plugin.onPanelInvoke("fm.link.open", { url: "https://example.com" });
+    check(unsupported.ok === false && unsupported.code === "UNSUPPORTED", "宿主没有 shell API 时明确降级", JSON.stringify(unsupported));
+    globalThis.pi.shell = noApi;
+    globalThis.pi.shell.openExternal = async () => { throw Object.assign(new Error("denied"), { code: "PERMISSION_DENIED" }); };
+    const denied = await plugin.onPanelInvoke("fm.link.open", { url: "https://example.com" });
+    check(denied.ok === false && denied.code === "PERMISSION_DENIED", "宿主的拒绝原样回给视图", JSON.stringify(denied));
   } finally {
     if (previousPi === undefined) delete globalThis.pi;
     else globalThis.pi = previousPi;
@@ -184,6 +206,30 @@ const main = async () => {
   for (const link of safeLinks) check(mod.isSafeLink(link), `safe: ${link}`);
   for (const link of unsafeLinks) check(!mod.isSafeLink(link), `refused: ${link}`);
 
+  console.log("\n--- 视图侧：通过桥把链接交给插件主进程（issue #2） ---");
+  const bridgeWindow = globalThis.window;
+  const sent = [];
+  globalThis.window = { pluginBridge: { invoke: async (channel, payload) => {
+    sent.push({ channel, payload });
+    if (payload?.url === "mailto:closed@x.y") return { ok: false, code: "PERMISSION_DENIED", message: "denied" };
+    return { ok: true };
+  } } };
+  try {
+    await mod.openExternalLink("https://example.com/a?b=1");
+    check(sent.at(-1)?.channel === "fm.link.open", "视图只走 fm.link.open 通道");
+    check(sent.at(-1)?.payload?.url === "https://example.com/a?b=1", "URL 原样交给主进程");
+    let refused = false;
+    await mod.openExternalLink("mailto:closed@x.y").catch(() => { refused = true; });
+    check(refused, "宿主拒绝时抛错，调用方降级成提示");
+    globalThis.window.pluginBridge.invoke = async () => { throw new Error("disconnected"); };
+    let disconnected = false;
+    await mod.openExternalLink("https://example.com").catch(() => { disconnected = true; });
+    check(disconnected, "桥不可用时抛错，不会静默");
+  } finally {
+    if (bridgeWindow === undefined) delete globalThis.window;
+    else globalThis.window = bridgeWindow;
+  }
+
   console.log("\n--- 块级元素 ---");
   // 期望值按真实产出写：最外层是 fragment，列表项内联内容包在 span 里，
   // 代码块由 CodeBlock 组件渲染（组件名可见，内部 pre 要渲染后才有）。
@@ -198,6 +244,14 @@ const main = async () => {
     ["- a\n- b", ["fragment", "ul", "li", "span", "li", "span"]],
     ["1. a\n2. b", ["fragment", "ol", "li", "span", "li", "span"]],
     ["```ts\nconst a = 1;\n```", ["fragment", "CodeBlock"]],
+    // CommonMark 的 0–3 空格缩进口径（issue #7）：标题与围栏都允许缩进。
+    [" ## 一空格缩进的标题", ["fragment", "h2"]],
+    ["   ### 三空格缩进的标题", ["fragment", "h3"]],
+    ["    #### 四空格是缩进代码块，不是标题", ["fragment", "p"]],
+    [" ```text\na/<hero>\n ```", ["fragment", "CodeBlock"]],
+    ["  ```js title\nconst a = 1;\n  ```", ["fragment", "CodeBlock"]],
+    ["~~~~\ncode\n~~~~", ["fragment", "CodeBlock"]],
+    ["```\n```js\n         ```", ["fragment", "CodeBlock"]],
     [
       "| a | b |\n| --- | --- |\n| 1 | 2 |",
       ["fragment", "div", "table", "thead", "tr", "th", "th", "tbody", "tr", "td", "td"],
@@ -209,6 +263,28 @@ const main = async () => {
     const ok = JSON.stringify(tags) === JSON.stringify(expected);
     check(ok, `“${source.split("\n")[0]}” → ${expected.join(">")}`, `got ${tags.join(">")}`);
   }
+
+  console.log("\n--- 围栏的 info 串与收尾规则 ---");
+  const languageOf = (source) => {
+    const block = walk(mod.MarkdownPreview({ text: source, base: "dark", onLink: noop }))
+      .find((item) => typeof item === "object" && item.tag === "CodeBlock");
+    return block?.props.language;
+  };
+  check(languageOf("```ts\nx\n```") === "ts", "info 串只有一个词");
+  check(languageOf("```js title\nx\n```") === "js", "info 串带空格时语言取第一段");
+  check(languageOf("  ```ts twoslash\nx\n  ```") === "ts", "缩进围栏的 info 串照常见语言");
+  check(languageOf("```\nx\n```") === "", "没有 info 串时语言为空");
+  check(
+    JSON.stringify(tagNames(mod.MarkdownPreview({ text: "```\n```js\n```", base: "dark", onLink: noop }))) ===
+      JSON.stringify(["fragment", "CodeBlock"]),
+    "代码块里的非收尾围栏行不会提前结束代码块",
+  );
+  check(
+    // CodeBlock 的正文在组件内部渲染，未渲染的树里只剩 props.code。
+    String(walk(mod.MarkdownPreview({ text: "```text\na/<hero>\n```", base: "dark", onLink: noop }))
+      .find((item) => typeof item === "object" && item.tag === "CodeBlock")?.props.code ?? "").includes("<hero>"),
+    "占位符以纯文本出现在代码块里",
+  );
 
   console.log("\n--- 行内元素 ---");
   const inline = [
