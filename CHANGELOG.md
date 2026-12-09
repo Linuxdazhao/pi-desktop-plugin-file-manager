@@ -38,6 +38,12 @@
   track external additions and removals without a manual refresh.
 - Manage local Git changes in the panel: inspect diffs, stage or unstage a file,
   and commit staged changes without running a terminal command.
+- Follow the Host's Appearance font scale in the preview area. Preview text now
+  comes from a `--fm-type-*` ramp instead of hard-coded sizes, and the ramp picks
+  one of four discrete tiers from `fontScale` (Markdown body 13 / 14 / 15px).
+  The Host already zooms the docked page by `fontScale × windowZoom`, so the
+  plugin never multiplies `fontScale` again; a Host without the field keeps the
+  current sizes. Fixes #2014.
 
 - The editor's find / replace panel and the "Go to line" dialog (Ctrl/Cmd+Alt+G)
   follow the plugin palette: fields, placeholders, carets and buttons stay
