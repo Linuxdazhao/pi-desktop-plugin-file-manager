@@ -34,6 +34,24 @@
   --git-renamed: #58a6ff;
   --git-conflicted: #bc8cff;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  /* 预览字体阶梯（Issue #2014）。槽位名对齐宿主的 --text-* 阶梯
+     （apps/desktop/src/styles/tokens.css:367-380），数值仍是本插件自己的作者字号：
+     正文 / 代码槽 --fm-type-base 是 12px，长文（Markdown 正文）槽 --fm-type-md 是 13px。
+     刻意不写成 calc(px * fontScale)：宿主对 docked 插件页已经按
+     fontScale × windowZoom 整页缩放（apps/desktop/electron/main/plugin-view-scale.ts），
+     再乘一次就是双重放大。这里只留一个「档位位移」，由 lib/typeScale.ts 按宿主的
+     离散档位（shared/font-size.ts 的 PRESETS 0.85 / 1 / 1.15 / 1.25）写一次 px 值。 */
+  --fm-type-shift: 0px;
+  --fm-type-3xs: calc(9px + var(--fm-type-shift));
+  --fm-type-2xs: calc(9.5px + var(--fm-type-shift));
+  --fm-type-xs: calc(10px + var(--fm-type-shift));
+  --fm-type-xs-plus: calc(10.5px + var(--fm-type-shift));
+  --fm-type-sm: calc(11px + var(--fm-type-shift));
+  --fm-type-sm-plus: calc(11.5px + var(--fm-type-shift));
+  --fm-type-base: calc(12px + var(--fm-type-shift));
+  --fm-type-md: calc(13px + var(--fm-type-shift));
+  --fm-type-lg: calc(15px + var(--fm-type-shift));
+  --fm-type-xl: calc(18px + var(--fm-type-shift));
 }
 
 :root[data-base="light"] {
@@ -84,8 +102,10 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font:
-    12px/1.45 -apple-system,
+  font-size: var(--fm-type-base);
+  line-height: 1.45;
+  font-family:
+    -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     system-ui,
@@ -121,21 +141,21 @@ input:focus-visible {
 .fm-icon-button:hover:not(:disabled), .fm-icon-button:focus-visible { background: var(--surface-hover); color: var(--fg); }
 .fm-icon-button[aria-pressed="true"] { background: var(--surface-active); color: var(--fg); }
 .fm-icon-button:disabled { opacity: .4; cursor: default; }
-.fm-key-tip { position: fixed; z-index: 100; max-width: min(200px, 95vw); padding: 4px 7px; background: var(--surface-raised); color: var(--fg); border: 1px solid var(--border-strong); border-radius: 4px; pointer-events: none; font-size: 11px; }
+.fm-key-tip { position: fixed; z-index: 100; max-width: min(200px, 95vw); padding: 4px 7px; background: var(--surface-raised); color: var(--fg); border: 1px solid var(--border-strong); border-radius: 4px; pointer-events: none; font-size: var(--fm-type-sm); }
 
 /* One strip for document, diff and commit tabs. */
-.fm-tab { min-width: 0; display: inline-flex; align-items: center; gap: 5px; margin: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 11.5px; line-height: 1.2; }
+.fm-tab { min-width: 0; display: inline-flex; align-items: center; gap: 5px; margin: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--fm-type-sm-plus); line-height: 1.2; }
 .fm-tab > svg { flex: none; }
 .fm-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-tab:hover { background: var(--surface-hover); color: var(--fg); }
-.fm-tab-detail { flex: none; padding: 1px 4px; border-radius: 3px; background: var(--surface-active); font-size: 10px; color: var(--secondary); }
+.fm-tab-detail { flex: none; padding: 1px 4px; border-radius: 3px; background: var(--surface-active); font-size: var(--fm-type-xs); color: var(--secondary); }
 .fm-dirty-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--secondary); }
 .fm-tab-close { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
 .fm-tab-close:hover, .fm-tab-close:focus-visible { background: var(--surface-active); color: var(--fg); }
 .fm-tab-close:disabled { opacity: .45; cursor: default; }
 
 /* Source control occupies the explorer column; only the change list scrolls. */
-.scm-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--fg); font-size: 12px; }
+.scm-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--fg); font-size: var(--fm-type-base); }
 .scm-controls { padding: 3px 8px 8px; border-bottom: 1px solid var(--border); }
 .scm-controls header { height: 29px; display: flex; align-items: center; gap: 6px; color: var(--secondary); }
 .scm-controls strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
@@ -144,12 +164,12 @@ input:focus-visible {
 .scm-compose textarea { flex: 1; min-width: 0; padding: 2px; border: 0; outline: none; font: inherit; resize: vertical; min-height: 30px; max-height: 100px; color: var(--fg); background: transparent; }
 .scm-compose textarea::placeholder { color: var(--muted); }
 .scm-list { flex: 1; min-height: 0; overflow: auto; padding: 3px 4px; }
-.scm-pane footer, .scm-list p { padding: 4px 6px; margin: 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.scm-pane footer, .scm-list p { padding: 4px 6px; margin: 0; color: var(--muted); font-size: var(--fm-type-sm); overflow-wrap: anywhere; }
 .scm-pane footer { border-top: 1px solid var(--border); }
 .scm-list p[role="alert"] { color: var(--danger); }
 .scm-group h3, .scm-group ul { margin: 0; padding: 0; list-style: none; }
 .scm-group-toggle, .scm-file { display: flex; align-items: center; gap: 5px; padding: 0 4px; text-align: left; min-width: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
-.scm-group-toggle { width: 100%; min-height: 26px; font-size: 11.5px; font-weight: 600; }
+.scm-group-toggle { width: 100%; min-height: 26px; font-size: var(--fm-type-sm-plus); font-weight: 600; }
 .scm-group-toggle:hover, .scm-row:hover, .scm-row:focus-within { background: var(--surface-hover); }
 .scm-group-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 .scm-count { margin-left: auto; min-width: 17px; padding: 0 4px; border-radius: 8px; text-align: center; background: var(--surface-active); color: var(--secondary); font: 10px/16px var(--mono); }
@@ -157,7 +177,7 @@ input:focus-visible {
 .scm-row[data-selected="true"] { background: var(--surface-active); box-shadow: inset 2px 0 var(--secondary); }
 .scm-file { flex: 1 1 auto; min-width: 0; height: 26px; overflow: hidden; }
 .scm-name, .scm-file small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.scm-file small { flex: 0 3 auto; color: var(--muted); font-size: 10.5px; }
+.scm-file small { flex: 0 3 auto; color: var(--muted); font-size: var(--fm-type-xs-plus); }
 .scm-status { flex: none; width: 16px; color: var(--scm-file-color, var(--muted)); text-align: center; font: 600 11px/1 var(--mono); }
 @media (hover: hover) { .scm-row:not(:hover):not(:focus-within):not([data-selected="true"]) .scm-row-action { opacity: 0; } }
 /* The row action is a fixed square: it must never wrap under the file name. */
@@ -171,7 +191,7 @@ input:focus-visible {
 .scm-branches small { flex: none; margin-inline-start: auto; color: var(--muted); }
 .scm-error[role="alert"] { color: var(--danger); }
 .scm-actions { display: flex; align-items: center; gap: 2px; padding: 2px 6px; color: var(--muted); border-bottom: 1px solid var(--border); }
-.scm-actions > span { flex: 1; font-size: 11px; }
+.scm-actions > span { flex: 1; font-size: var(--fm-type-sm); }
 .scm-controls { flex: none; border-top: 1px solid var(--border-strong); border-bottom: 0; }
 .scm-guide { padding: 14px 10px; color: var(--secondary); overflow-wrap: anywhere; }
 .scm-guide strong { color: var(--fg); }
@@ -243,7 +263,7 @@ input:focus-visible {
 
 .cm-editor .cm-scroller {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fm-type-base);
   line-height: 1.6;
 }
 
@@ -353,7 +373,7 @@ input:focus-visible {
   background: transparent;
   color: var(--secondary);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fm-type-base);
   line-height: 1.45;
   text-align: left;
   transition:
@@ -419,7 +439,7 @@ input:focus-visible {
 .tree-row .tree-mark {
   flex: 0 0 auto;
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -441,7 +461,7 @@ input:focus-visible {
   padding: 0 3px;
   border-radius: 4px;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--fm-type-2xs);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0;
@@ -460,7 +480,7 @@ input:focus-visible {
   flex: 0 0 auto;
   gap: 3px;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: var(--fm-type-2xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -475,7 +495,7 @@ input:focus-visible {
 /* 差异视图：hunk 头 + 带双侧行号的对照行。整块用等宽字体，行高固定，横向滚动。 */
 .diff-hunk {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   line-height: 1.5;
   white-space: pre;
   min-width: max-content;
@@ -569,7 +589,7 @@ input:focus-visible {
 .md-body {
   max-width: 100%;
   color: var(--fg);
-  font-size: 13px;
+  font-size: var(--fm-type-md);
   line-height: 1.7;
   word-wrap: break-word;
 }
@@ -781,7 +801,7 @@ input:focus-visible {
   border-top: 1px solid var(--border);
   padding: 6px 12px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   font-variant-numeric: tabular-nums;
 }
 
@@ -797,7 +817,7 @@ input:focus-visible {
   background: var(--surface-hover);
   color: var(--secondary);
   cursor: pointer;
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   transition: background 150ms ease-out, color 150ms ease-out;
 }
 
@@ -842,7 +862,7 @@ input:focus-visible {
   align-items: center;
   gap: 10px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   font-variant-numeric: tabular-nums;
 }
 
@@ -858,7 +878,7 @@ input:focus-visible {
   padding: 6px 12px;
   background: color-mix(in oklab, var(--danger) 14%, transparent);
   color: var(--danger);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
 }
 
 /* ── 分隔符文本表格 ───────────────────────────────────────────────────────
@@ -883,7 +903,7 @@ input:focus-visible {
   /* 用 separate 而不是 collapse：collapse 下吸顶/吸左格子的边框会随内容一起滚走 */
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -975,7 +995,7 @@ input:focus-visible {
   flex: 0 0 auto;
   width: 1ch;
   color: var(--faint);
-  font-size: 9px;
+  font-size: var(--fm-type-3xs);
 }
 
 .dt-sort[data-active="true"] {
@@ -995,7 +1015,7 @@ input:focus-visible {
   padding-right: 8px;
   background: var(--bg);
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
   text-align: right;
 }
 
@@ -1024,7 +1044,7 @@ input:focus-visible {
   padding: 5px 10px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
 }
 
 .dt-bar .dt-range {
@@ -1054,7 +1074,7 @@ input:focus-visible {
   background: transparent;
   color: var(--secondary);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fm-type-base);
   line-height: 1;
   transition: background 150ms ease-out, color 150ms ease-out;
 }
@@ -1098,7 +1118,7 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fm-type-base);
 }
 
 /* ── JSON 折叠树 ────────────────────────────────────────────────────────── */
@@ -1112,7 +1132,7 @@ input:focus-visible {
 .json-body {
   min-width: min-content;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   line-height: 1.65;
 }
 
@@ -1140,7 +1160,7 @@ button.json-row:hover {
   flex: 0 0 auto;
   width: 10px;
   color: var(--faint);
-  font-size: 9px;
+  font-size: var(--fm-type-3xs);
 }
 
 .json-key {
@@ -1179,7 +1199,7 @@ button.json-row:hover {
 }
 
 .json-count {
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
 }
 
 .json-more {
@@ -1190,7 +1210,7 @@ button.json-row:hover {
   color: #4aa3d9;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
 }
 
 .json-more:hover {
@@ -1201,7 +1221,7 @@ button.json-row:hover {
   padding: 12px 16px;
   color: var(--danger);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
 }
 
 /* ── SQLite 查看器 ───────────────────────────────────────────────────────
@@ -1236,7 +1256,7 @@ button.json-row:hover {
   padding: 5px 10px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1247,7 +1267,7 @@ button.json-row:hover {
   white-space: nowrap;
   color: var(--fg);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
 }
 
 .sq-badge {
@@ -1263,14 +1283,14 @@ button.json-row:hover {
   padding: 5px 10px;
   background: color-mix(in oklab, #f5c542 14%, transparent);
   color: color-mix(in oklab, #f5c542 62%, var(--fg));
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
 }
 
 .sq-notice {
   flex: 0 0 auto;
   padding: 10px 12px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
 }
 
 .sq-danger {
@@ -1293,7 +1313,7 @@ button.json-row:hover {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
 }
 
 .sq-tab:hover {
@@ -1316,7 +1336,7 @@ button.json-row:hover {
   padding: 6px 8px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
 }
 
 .sq-select,
@@ -1351,7 +1371,7 @@ button.json-row:hover {
   background: transparent;
   color: var(--secondary);
   cursor: pointer;
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   transition: background 150ms ease-out, color 150ms ease-out;
 }
 
@@ -1392,7 +1412,7 @@ button.json-row:hover {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   line-height: 1.6;
   outline: none;
   resize: vertical;
@@ -1412,7 +1432,7 @@ button.json-row:hover {
   gap: 10px;
   padding: 5px 10px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1426,7 +1446,7 @@ button.json-row:hover {
 .sq-struct-title {
   margin: 14px 0 4px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1448,7 +1468,7 @@ button.json-row:hover {
   gap: 8px;
   padding: 2px 0;
   color: var(--secondary);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
 }
 
 .sq-col-name {
@@ -1458,7 +1478,7 @@ button.json-row:hover {
 
 .sq-col-type {
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
 }
 
 .sq-flag {
@@ -1466,7 +1486,7 @@ button.json-row:hover {
   padding: 0 4px;
   background: var(--surface-hover);
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: var(--fm-type-2xs);
 }
 
 .sq-sql {
@@ -1478,7 +1498,7 @@ button.json-row:hover {
   background: color-mix(in oklab, var(--fg) 4%, transparent);
   color: var(--secondary);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -1521,7 +1541,7 @@ button.json-row:hover {
   min-height: 0;
   background: var(--bg);
   color: var(--fg);
-  font-size: 12px;
+  font-size: var(--fm-type-base);
 }
 
 /* ── 顶栏 ─────────────────────────────────────────────────────────────────── */
@@ -1559,7 +1579,7 @@ button.json-row:hover {
   flex: none;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1576,7 +1596,7 @@ button.json-row:hover {
   border-radius: 5px;
   background: transparent;
   color: var(--secondary);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
   cursor: pointer;
 }
 
@@ -1603,13 +1623,15 @@ button.fm-rootchip:focus-visible {
 .fm-rootchip-hint {
   flex: none;
   color: var(--faint);
-  font: 10.5px/1 var(--mono);
+  font-size: var(--fm-type-xs-plus);
+  line-height: 1;
+  font-family: var(--mono);
 }
 
 .fm-topbar-note {
   flex: none;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
 }
 
 .fm-topbar-grow {
@@ -1640,7 +1662,7 @@ button.fm-rootchip:focus-visible {
   border-radius: 5px;
   background: transparent;
   color: var(--secondary);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1663,7 +1685,9 @@ button.fm-rootchip:focus-visible {
   border-radius: 6px;
   background: var(--surface-active);
   color: var(--secondary);
-  font: 9.5px/12px var(--mono);
+  font-size: var(--fm-type-2xs);
+  line-height: 12px;
+  font-family: var(--mono);
   text-align: center;
 }
 
@@ -1737,7 +1761,10 @@ button.fm-rootchip:focus-visible {
   border-radius: 7px;
   background: var(--git-modified);
   color: #1a1c1f;
-  font: 700 8.5px/14px var(--mono);
+  font-size: calc(var(--fm-type-3xs) - 0.5px);
+  font-weight: 700;
+  line-height: 14px;
+  font-family: var(--mono);
   text-align: center;
 }
 
@@ -1771,7 +1798,7 @@ button.fm-rootchip:focus-visible {
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
   font-weight: 600;
   letter-spacing: .07em;
   text-overflow: ellipsis;
@@ -1804,7 +1831,7 @@ button.fm-rootchip:focus-visible {
   margin: 0;
   padding: 14px 10px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
   line-height: 1.7;
 }
 
@@ -1815,7 +1842,7 @@ button.fm-rootchip:focus-visible {
   margin: 0;
   padding: 4px 4px 2px;
   color: var(--secondary);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   font-weight: 600;
   letter-spacing: .02em;
 }
@@ -1860,7 +1887,7 @@ button.fm-rootchip:focus-visible {
   outline: none;
   background: transparent;
   color: var(--fg);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
 }
 
 .fm-search input::placeholder {
@@ -1876,7 +1903,7 @@ button.fm-rootchip:focus-visible {
   border-radius: 3px;
   background: transparent;
   color: var(--faint);
-  font-size: 13px;
+  font-size: var(--fm-type-md);
   line-height: 1;
   cursor: pointer;
 }
@@ -1904,7 +1931,7 @@ button.fm-rootchip:focus-visible {
   border-radius: 4px;
   background: transparent;
   color: var(--secondary);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   text-align: left;
   cursor: pointer;
 }
@@ -1931,7 +1958,9 @@ button.fm-rootchip:focus-visible {
   max-width: 45%;
   overflow: hidden;
   color: var(--faint);
-  font: 9.5px/1 var(--mono);
+  font-size: var(--fm-type-2xs);
+  line-height: 1;
+  font-family: var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2005,11 +2034,11 @@ button.fm-rootchip:focus-visible {
   padding: 0 4px;
   align-self: center;
   color: var(--faint);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
 }
 
 .fm-file-tab .fm-tab-close {
-  font-size: 15px;
+  font-size: var(--fm-type-lg);
 }
 
 .fm-content-bar {
@@ -2020,7 +2049,7 @@ button.fm-rootchip:focus-visible {
   min-height: 32px;
   padding: 3px 8px;
   background: var(--surface);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
 }
 
 .fm-file-tools .fm-editor-fact + .fm-editor-fact { margin-inline-start: 3px; }
@@ -2055,7 +2084,7 @@ button.fm-rootchip:focus-visible {
   border-radius: 4px;
   background: transparent;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   cursor: pointer;
 }
 
@@ -2086,7 +2115,7 @@ button.fm-rootchip:focus-visible {
   border-radius: 5px;
   background: transparent;
   color: var(--secondary);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -2137,14 +2166,14 @@ button.fm-rootchip:focus-visible {
 
 .fm-empty h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fm-type-md);
 }
 
 .fm-empty p {
   max-width: 330px;
   margin: 0;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   line-height: 1.7;
 }
 
@@ -2203,7 +2232,7 @@ button.fm-rootchip:focus-visible {
 .fm-editor-fact {
   flex: none;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2227,7 +2256,7 @@ button.fm-rootchip:focus-visible {
   padding: 2px 8px;
   border-bottom: 1px solid var(--border);
   color: var(--secondary);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
 }
 
 .diff-action {
@@ -2273,7 +2302,7 @@ button.fm-rootchip:focus-visible {
   border-radius: 4px;
   background: transparent;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fm-type-xs-plus);
   cursor: pointer;
 }
 
@@ -2306,7 +2335,7 @@ button.fm-rootchip:focus-visible {
   border-radius: 5px;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
   cursor: pointer;
 }
 
@@ -2334,7 +2363,9 @@ button.fm-rootchip:focus-visible {
   padding: 0;
   background: transparent;
   color: var(--faint);
-  font: 9.5px/1 var(--mono);
+  font-size: var(--fm-type-2xs);
+  line-height: 1;
+  font-family: var(--mono);
 }
 
 .scm-compose-bar {
@@ -2349,7 +2380,7 @@ button.fm-rootchip:focus-visible {
   min-width: 0;
   overflow: hidden;
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2398,7 +2429,7 @@ button.fm-rootchip:focus-visible {
 .scm-commit-subject {
   overflow: hidden;
   color: var(--fg);
-  font-size: 11.5px;
+  font-size: var(--fm-type-sm-plus);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2410,26 +2441,28 @@ button.fm-rootchip:focus-visible {
   gap: 5px;
   overflow: hidden;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: var(--fm-type-2xs);
 }
 
 .scm-commit-meta code {
   color: var(--secondary);
-  font: 9.5px/1 var(--mono);
+  font-size: var(--fm-type-2xs);
+  line-height: 1;
+  font-family: var(--mono);
 }
 
 .scm-footnote {
   margin: 6px 0 0;
   padding: 0 5px;
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
 }
 
 .scm-note {
   margin: 0;
   padding: 6px 10px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fm-type-sm);
   overflow-wrap: anywhere;
 }
 
@@ -2440,7 +2473,7 @@ button.fm-rootchip:focus-visible {
   margin: 0;
   padding: 6px 8px 4px;
   color: var(--secondary);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -2472,7 +2505,7 @@ button.fm-rootchip:focus-visible {
 }
 
 .scm-commit-title strong {
-  font-size: 13px;
+  font-size: var(--fm-type-md);
   overflow-wrap: anywhere;
 }
 
@@ -2524,7 +2557,9 @@ button.fm-rootchip:focus-visible {
   flex: 0 3 auto;
   overflow: hidden;
   color: var(--faint);
-  font: 9.5px/1 var(--mono);
+  font-size: var(--fm-type-2xs);
+  line-height: 1;
+  font-family: var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2565,7 +2600,7 @@ button.fm-rootchip:focus-visible {
   border-top: 1px solid var(--border-strong);
   background: var(--surface-raised);
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fm-type-xs);
 }
 
 .fm-status-item {
