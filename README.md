@@ -143,6 +143,13 @@ file path. Hosts without context cards ignore the contribution.
 
 > 这个插件没有命令面板入口，也不注册面板窗口——它只提供一个停靠在右侧栏的视图（`contributes.views`）。宿主没有提供「用命令打开视图」的通道，所以这里也不声明误导性的命令。
 
+### Markdown previews
+
+Preview follows CommonMark with GitHub Flavored Markdown via `react-markdown`
+and `remark-gfm`. Bare HTTP and HTTPS URLs, angle-bracket autolinks, and named
+and reference links open through the host's external-link permission. URLs in
+code remain literal. Raw HTML is displayed as text.
+
 ### Markdown image previews
 
 Project-relative Markdown images render inline through the existing bounded
@@ -212,7 +219,7 @@ pnpm verify        # 项目组 / 路径限制 + 高亮 + Markdown + 查看器 + 
   运行时问题（本插件第一版就踩过：`basicSetup` 自带的 fallback 高亮器把自己的样式盖住了）。
 - **`verify-markdown.mjs`**：断言预览真实产出的元素树（标题/列表/表格/任务列表/嵌套
   强调），链接协议白名单，以及**不存在 `dangerouslySetInnerHTML`**、原始 HTML 被转义。
-  其中一个回归用例专门盯住「行内解析递归时共享带 `g` 的正则」——那会让预览卡死并吃光内存。
+  It also checks that clicking a bare URL in a project document reaches the host.
 - **`verify-viewers.mjs`**：断言 CSV 解析的 12 个用例（引号包裹、`""` 转义、字段内换行、
   CRLF、参差的行、截断与列数封顶）、分页切片（页码越界夹紧、末页不满、空表也有 1 页）、
   数字列识别、JSON 合法/非法两条路径，以及「哪个文件有哪几种看法、默认落在哪一侧」的判定。
@@ -257,7 +264,6 @@ node ../pi-file-manager-smoke-test.cjs
 
 - `.git` 目录**不会出现在树里**（体量巨大且永远无用）。
 - 忽略规则来自 `.gitignore` 与 `.ignore`（支持 `!` 取反、末尾 `/`、前导 `/` 锚定、`*` / `?` / `**`）。这是 gitignore 的一个子集，不支持 `\` 转义和 `[a-z]` 字符类；偏差只影响「显不显示」，且随时可以用工具栏的眼睛按钮翻盘。
-- 块级解析按 CommonMark 的口径接受**0–3 个空格的缩进**：ATX 标题与围栏代码块都算，围栏的 info 串可以带空格（```` ```js title ```` 的语言取 `js`）。4 个及以上是「缩进代码块」语义，预览仍不接（issue #7）。
 
 **Markdown 预览的安全做法**：预览**不使用** `dangerouslySetInnerHTML`，而是把 Markdown 解析成 React 元素——节点由 React 转义，结构上不存在注入面，因此也不需要额外的 sanitizer。原因很直接：这个视图的 bridge 通向一个能读写项目文件的插件主进程，预览里的 XSS 就等于任意文件写入。预览中的链接也**不会让视图导航**（点一下就离开插件页面回不来了）：点击时由主进程调宿主的 `pi.shell.openExternal`，在系统浏览器里打开，宿主只放行 http(s)/mailto 并写审计日志；`javascript:` / `data:` / `vbscript:` 这类协议在插件侧就直接挡掉，宿主拒绝或旧宿主没有这条 API 时降级成把地址显示出来（issue #2）。
 

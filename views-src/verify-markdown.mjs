@@ -40,7 +40,8 @@ async function loadModule() {
     external: [],
   });
 
-  return import(pathToFileURL(out).href);
+  const mod = await import(pathToFileURL(out).href);
+  return { ...mod, MarkdownPreview: mod.MarkdownPreview.type };
 }
 
 /** 把 React 元素树拍平成可断言的文本/标签序列。 */
@@ -55,6 +56,10 @@ function walk(node, out = []) {
     return out;
   }
   if (typeof node === "object" && node.type) {
+    // Expand the pure Markdown adapters. The image and code components use effects.
+    if (typeof node.type === "function" && /^(?:Markdown|Preview\w+)$/.test(node.type.name)) {
+      return walk(node.type(node.props), out);
+    }
     out.push({ tag: tagOf(node.type), props: node.props ?? {}, node });
     walk(node.props?.children, out);
     return out;
@@ -138,7 +143,8 @@ const main = async () => {
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
   mkdirSync(join(root, "notes"), { recursive: true });
   mkdirSync(join(root, ".ssh"));
-  writeFileSync(join(root, "notes/guide.md"), "![figure](../fig%2002.png)");
+  const bareUrl = "https://example.com/x?y=1&z=2";
+  writeFileSync(join(root, "notes/guide.md"), `![figure](../fig%2002.png)\n\nSee ${bareUrl}.`);
   writeFileSync(join(root, "fig 02.png"), png);
   writeFileSync(join(root, ".ssh/secret.png"), png);
   writeFileSync(join(fixture, "outside.png"), png);
@@ -158,9 +164,17 @@ const main = async () => {
   try {
     const document = await plugin.onPanelInvoke("fm.read", { path: "notes/guide.md", workspacePath: root });
     check(document.ok && document.kind === "text", "User journey reads a real Markdown document");
-    const tree = mod.MarkdownPreview({ text: document.text, base: "dark", onLink: noop, filePath: document.path, workspacePath: root });
+    let linkRequest;
+    const tree = mod.MarkdownPreview({
+      text: document.text, base: "dark", filePath: document.path, workspacePath: root,
+      onLink: (url) => { linkRequest = mod.openExternalLink(url); },
+    });
     const rendered = walk(tree).find(item => typeof item === "object" && item.tag === "MarkdownImage");
     check(await mod.loadMarkdownImage(rendered.props.source, rendered.props.filePath, rendered.props.workspacePath) === `data:image/png;base64,${png.toString("base64")}`, "Document-relative preview reads actual PNG bytes through the plugin");
+    const bareLink = walk(tree).find((item) => item.tag === "a");
+    bareLink?.props.onClick?.({ preventDefault: noop });
+    await linkRequest;
+    check(opened.at(-1) === bareUrl, "Clicking a bare URL in a real Markdown file sends its exact URL to the host");
     for (const source of ["../missing.png", "../.ssh/secret.png", `../${escapeImage}`, "../large.png"]) {
       check(await mod.loadMarkdownImage(source, document.path, root) === null, `Real file reader preserves denial/fallback: ${source}`);
     }
@@ -231,8 +245,7 @@ const main = async () => {
   }
 
   console.log("\n--- 块级元素 ---");
-  // 期望值按真实产出写：最外层是 fragment，列表项内联内容包在 span 里，
-  // 代码块由 CodeBlock 组件渲染（组件名可见，内部 pre 要渲染后才有）。
+  // CodeBlock is the existing effectful syntax-highlighting component.
   const cases = [
     ["# 标题", ["fragment", "h1"]],
     ["## 二级", ["fragment", "h2"]],
@@ -241,13 +254,13 @@ const main = async () => {
     ["普通段落", ["fragment", "p"]],
     ["---", ["fragment", "hr"]],
     ["> 引用", ["fragment", "blockquote", "p"]],
-    ["- a\n- b", ["fragment", "ul", "li", "span", "li", "span"]],
-    ["1. a\n2. b", ["fragment", "ol", "li", "span", "li", "span"]],
+    ["- a\n- b", ["fragment", "ul", "li", "li"]],
+    ["1. a\n2. b", ["fragment", "ol", "li", "li"]],
     ["```ts\nconst a = 1;\n```", ["fragment", "CodeBlock"]],
     // CommonMark 的 0–3 空格缩进口径（issue #7）：标题与围栏都允许缩进。
     [" ## 一空格缩进的标题", ["fragment", "h2"]],
     ["   ### 三空格缩进的标题", ["fragment", "h3"]],
-    ["    #### 四空格是缩进代码块，不是标题", ["fragment", "p"]],
+    ["    #### 四空格是缩进代码块，不是标题", ["fragment", "CodeBlock"]],
     [" ```text\na/<hero>\n ```", ["fragment", "CodeBlock"]],
     ["  ```js title\nconst a = 1;\n  ```", ["fragment", "CodeBlock"]],
     ["~~~~\ncode\n~~~~", ["fragment", "CodeBlock"]],
@@ -301,9 +314,7 @@ const main = async () => {
     check(tags.includes(tag) && body.includes(inner), `${source} → <${tag}>${inner}</${tag}>`);
   }
 
-  console.log("\n--- 行内嵌套（回归：共享 g 正则会吃光内存） ---");
-  // renderInline 递归处理嵌套强调；如果复用同一个带 g 的正则实例，
-  // 内层调用会破坏外层的 lastIndex，循环永不结束。这里给个短超时兜底。
+  console.log("\n--- Nested inline elements ---");
   const nestedInline = [
     ["[**粗链接**](https://example.com)", "strong"],
     ["**粗 `代码` 粗**", "strong"],
@@ -311,14 +322,8 @@ const main = async () => {
     ["**a *b* c**", "strong"],
   ];
   for (const [source, tag] of nestedInline) {
-    let tags = null;
-    await Promise.race([
-      Promise.resolve().then(() => {
-        tags = tagNames(mod.MarkdownPreview({ text: source, base: "dark", onLink: noop }));
-      }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000)),
-    ]).catch(() => {});
-    check(Boolean(tags?.includes(tag)), `嵌套：${source}`, tags ? tags.join(">") : "超时/未返回");
+    const tags = tagNames(mod.MarkdownPreview({ text: source, base: "dark", onLink: noop }));
+    check(tags.includes(tag), `Nested: ${source}`, tags.join(">"));
   }
 
   console.log("\n--- 任务列表 ---");
@@ -331,6 +336,7 @@ const main = async () => {
   check(boxes.length === 2, "两个复选框", `got ${boxes.length}`);
   check(boxes[0]?.props.checked === true, "第一项已勾选");
   check(boxes[1]?.props.checked === false, "第二项未勾选");
+  check(boxes.every(({ props }) => props.disabled === true), "Preview task checkboxes are read-only");
 
   console.log("\n--- 嵌套列表 ---");
   const nested = mod.MarkdownPreview({
@@ -359,6 +365,20 @@ const main = async () => {
   check(anchors[0]?.props.href === undefined, "不带 href（不会导航）");
   anchors[0]?.props.onClick?.({ preventDefault: noop });
   check(clicked === "https://example.com", "点击回调拿到 URL", clicked);
+  for (const [source, expected] of [
+    ["[Docs](https://example.com/docs(v1))", "https://example.com/docs(v1)"],
+    ["[Docs][doc]\n\n[doc]: https://example.com/docs", "https://example.com/docs"],
+  ]) {
+    clicked = "";
+    const tree = mod.MarkdownPreview({ text: source, base: "dark", onLink: (url) => { clicked = url; } });
+    const link = walk(tree).find((item) => item.tag === "a");
+    link?.props.onKeyDown?.({ key: "Enter", preventDefault: noop });
+    check(clicked === expected, `CommonMark link opens by keyboard: ${expected}`, clicked);
+  }
+  const codeUrls = mod.MarkdownPreview({
+    text: "`https://example.com/inline`\n\n```\nhttps://example.com/code\n```", base: "dark", onLink: noop,
+  });
+  check(!tagNames(codeUrls).includes("a"), "URLs in inline and fenced code remain code");
 
   console.log("\n--- 危险链接被标记，且仍不导航 ---");
   const evil = mod.MarkdownPreview({
